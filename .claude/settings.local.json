@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(winget search:*)",
+      "Bash(mkdir -p \"C:\\\\Users\\\\vitor\\\\Desktop\\\\Projetos\\\\Python\\\\teste-yolo\\\\services\")",
+      "Bash(touch \"C:\\\\Users\\\\vitor\\\\Desktop\\\\Projetos\\\\Python\\\\teste-yolo\\\\services\\\\__init__.py\")",
+      "Bash(gh auth *)",
+      "PowerShell(gh auth *)",
+      "PowerShell(git config *)",
+      "PowerShell(git *)"
+    ]
+  }
+}

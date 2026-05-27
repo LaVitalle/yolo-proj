@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(winget install:*)",
+      "Read(//c/Users/vitor/AppData/Local/Programs/Python/Python311/**)",
+      "Bash(where python3.11)",
+      "Bash(where python:*)",
+      "Bash(\"C:/Users/vitor/AppData/Local/Programs/Python/Python311/python.exe\" --version)",
+      "Bash(\"C:/Users/vitor/AppData/Local/Programs/Python/Python311/python.exe\" -m venv .venv)",
+      "Bash(.venv/Scripts/python.exe --version)",
+      "Bash(.venv/Scripts/pip.exe --version)",
+      "Bash(.venv/Scripts/python.exe -m pip install --upgrade pip)"
+    ]
+  }
+}

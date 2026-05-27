@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+detections.db
+static/captures/
+uploads/
+runs/
+*.pt
