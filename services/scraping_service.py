@@ -50,6 +50,11 @@ def _classify_alert(description: str) -> str:
 
 
 def _parse_temp_c(text: str) -> float:
+    # NWS exibe temperatura em Fahrenheit (ex: "64°F") — converte para Celsius
+    match = re.search(r"(-?\d+)\s*°F", text)
+    if match:
+        return round((float(match.group(1)) - 32) * 5 / 9, 1)
+    # Fallback: tenta Celsius diretamente caso o formato mude
     match = re.search(r"(-?\d+)\s*°C", text)
     return float(match.group(1)) if match else 0.0
 
@@ -66,13 +71,22 @@ def _fetch_and_parse(lat: float, lon: float) -> dict:
     # BeautifulSoup faz o parsing do HTML retornado pelo NWS
     soup = BeautifulSoup(response.content, "html.parser")
 
-    location_tag = soup.select_one("#current-conditions .panel-heading span")
-    location = location_tag.get_text(strip=True) if location_tag else "San Ysidro, CA"
+    # O NWS tem dois spans no panel-heading: nome da estação e coordenadas.
+    # Ignoramos o span que contém "Lat:" para pegar apenas o nome legível.
+    location = "San Ysidro, CA"
+    heading = soup.select_one("#current-conditions .panel-heading")
+    if heading:
+        for span in heading.find_all("span"):
+            text = span.get_text(strip=True)
+            if text and "Lat:" not in text:
+                location = text
+                break
 
     desc_tag = soup.select_one(".myforecast-current")
     description = desc_tag.get_text(strip=True) if desc_tag else "N/A"
 
-    temp_tag = soup.select_one(".myforecast-current-lc")
+    # NWS exibe Celsius em .myforecast-current-sm (ex: "19°C")
+    temp_tag = soup.select_one(".myforecast-current-sm")
     temperature_c = _parse_temp_c(temp_tag.get_text(strip=True)) if temp_tag else 0.0
 
     humidity = ""
