@@ -173,8 +173,9 @@ def try_answer_fact_question(question: str, events: list[dict[str, Any]]) -> str
             f"Na janela recente: {recent_counts}."
         )
 
-    present_in_window = [label for label in mentioned_labels if _count_events_by_label(events, label) > 0]
-    absent_in_window = [label for label in mentioned_labels if _count_events_by_label(events, label) == 0]
+    label_counts = {label: _count_events_by_label(events, label) for label in mentioned_labels}
+    present_in_window = [label for label, count in label_counts.items() if count > 0]
+    absent_in_window = [label for label, count in label_counts.items() if count == 0]
 
     if present_in_window and not absent_in_window:
         summary = f"Sim. Na janela recente houve {_join_labels(present_in_window)}."
@@ -187,7 +188,7 @@ def try_answer_fact_question(question: str, events: list[dict[str, Any]]) -> str
         summary = f"Nao. Na janela recente nao houve {_join_labels(mentioned_labels)}."
 
     counts = ", ".join(
-        f"{_display_label(label)}: {_count_events_by_label(events, label)}"
+        f"{_display_label(label)}: {label_counts[label]}"
         for label in mentioned_labels
     )
     return (
@@ -210,13 +211,9 @@ def build_event_context(events: list[dict[str, Any]]) -> str:
     top_labels = ", ".join(f"{label}: {count}" for label, count in labels.most_common(5))
     labels_present = ", ".join(sorted(labels.keys()))
     recent_events = "\n".join(_format_event(event) for event in events[:6])
-    factual_presence = "\n".join([
-        _format_presence_fact(events, "person"),
-        _format_presence_fact(events, "car"),
-        _format_presence_fact(events, "truck"),
-        _format_presence_fact(events, "bus"),
-        _format_presence_fact(events, "motorcycle"),
-    ])
+    factual_presence = "\n".join(
+        _format_presence_fact(events, label) for label in LABEL_ALIASES
+    )
 
     return "\n".join([
         "Contexto operacional para o agente:",

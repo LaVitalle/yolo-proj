@@ -112,10 +112,6 @@
             chatHistory.push({ role: "user", content: question });
             chatHistory.push({ role: "assistant", content: finalAnswer || responseEl.textContent });
 
-            if (chatHistory.length > 16) {
-                chatHistory = chatHistory.slice(chatHistory.length - 16);
-            }
-
             inputEl.value = "";
             var elapsedTxt = elapsed !== null ? " em " + elapsed + "s" : "";
             setStatus("Resposta de " + agentName + elapsedTxt + ".", "success");
@@ -242,6 +238,46 @@
         } catch (_) {}
     }
 
+    function renderWeather(data) {
+        var container = document.getElementById("weather-container");
+        var chip = document.getElementById("weather-level-chip");
+        if (!container) return;
+
+        if (!data || data.error) {
+            container.innerHTML = '<div class="empty-state">Dados climaticos indisponiveis no momento.</div>';
+            if (chip) { chip.textContent = "INDISPONIVEL"; chip.className = "live-chip offline"; }
+            return;
+        }
+
+        var levelClass = data.alert_level === "alerta" ? "offline" : (data.alert_level === "atencao" ? "neutral" : "online");
+        if (chip) {
+            chip.textContent = (data.alert_level || "normal").toUpperCase();
+            chip.className = "live-chip " + levelClass;
+        }
+
+        container.innerHTML =
+            '<div class="summary-card">' +
+                '<span class="summary-label">Condicao</span>' +
+                '<strong class="summary-value">' + escapeHtml(data.description || "") + '</strong>' +
+                '<span class="summary-note">' + escapeHtml(data.location || "") + ' &bull; ' + escapeHtml(data.fetched_at || "") + '</span>' +
+            '</div>' +
+            '<div class="mini-grid">' +
+                '<div class="mini-card"><span class="mini-label">Temp</span><strong class="mini-value">' + (data.temperature_c || 0) + '°C</strong></div>' +
+                '<div class="mini-card"><span class="mini-label">Umidade</span><strong class="mini-value">' + escapeHtml(data.humidity || "-") + '</strong></div>' +
+                '<div class="mini-card"><span class="mini-label">Vento</span><strong class="mini-value">' + escapeHtml(data.wind || "-") + '</strong></div>' +
+            '</div>';
+    }
+
+    async function refreshWeather() {
+        try {
+            var res = await fetch("/weather/alerts");
+            if (!res.ok) return;
+            var data = await res.json();
+            renderWeather(data);
+        } catch (_) {}
+    }
+
     setInterval(refreshCameraStatus, 10000);
     setInterval(refreshEvents, 5000);
+    setInterval(refreshWeather, 600000);
 })();

@@ -1,0 +1,121 @@
+REVISAO PARTE 3 — MELHORIA DO CÓDIGO GERADO COM IA
+===================================================
+
+
+TRECHO 1 — Labels escritos à mão na função build_event_context
+---------------------------------------------------------------
+
+COMO ESTAVA:
+Na função build_event_context do arquivo services/monitoring_agent.py, havia um
+bloco onde a função _format_presence_fact era chamada cinco vezes, uma para cada
+tipo de objeto monitorado, com os nomes escritos diretamente no código:
+
+    factual_presence = "\n".join([
+        _format_presence_fact(events, "person"),
+        _format_presence_fact(events, "car"),
+        _format_presence_fact(events, "truck"),
+        _format_presence_fact(events, "bus"),
+        _format_presence_fact(events, "motorcycle"),
+    ])
+
+POR QUE ESTAVA INCORRETO:
+Os cinco labels também existiam em outro lugar do código: no dicionário LABEL_ALIASES,
+que é justamente a fonte oficial de quais objetos o sistema monitora. Se amanhã
+precisarmos adicionar "animal" ou "tractor" como novo tipo monitorado, teríamos que
+lembrar de atualizar esse bloco manualmente. Se esquecermos, o contexto do agente
+ficará desatualizado sem nenhum aviso de erro.
+
+COMO IMPLEMENTAMOS:
+Substituímos as cinco chamadas fixas por uma iteração sobre o próprio dicionário
+LABEL_ALIASES, que já é a lista oficial de labels do sistema:
+
+    factual_presence = "\n".join(
+        _format_presence_fact(events, label) for label in LABEL_ALIASES
+    )
+
+Agora, ao adicionar um novo label em LABEL_ALIASES, ele automaticamente aparece
+no contexto do agente sem precisar alterar mais nenhum lugar.
+
+
+TRECHO 2 — Contagem repetida de eventos na função try_answer_fact_question
+--------------------------------------------------------------------------
+
+COMO ESTAVA:
+Na função try_answer_fact_question do arquivo services/monitoring_agent.py, a função
+_count_events_by_label era chamada várias vezes para os mesmos labels, em partes
+diferentes do código:
+
+    present_in_window = [label for label in mentioned_labels
+                         if _count_events_by_label(events, label) > 0]
+    absent_in_window  = [label for label in mentioned_labels
+                         if _count_events_by_label(events, label) == 0]
+    ...
+    counts = ", ".join(
+        f"{_display_label(label)}: {_count_events_by_label(events, label)}"
+        for label in mentioned_labels
+    )
+
+POR QUE ESTAVA INCORRETO:
+A função _count_events_by_label percorre a lista inteira de eventos toda vez que é
+chamada. Com 3 labels mencionados, ela percorria a lista até 9 vezes para obter os
+mesmos dados que poderiam ter sido calculados em uma única passagem. Esse tipo de
+problema é chamado de complexidade desnecessária: o trabalho feito é bem maior do
+que o necessário, e o código fica mais difícil de ler.
+
+COMO IMPLEMENTAMOS:
+Criamos um dicionário que calcula a contagem de cada label uma única vez e reutiliza
+esse resultado nas três partes do código que precisavam do mesmo dado:
+
+    label_counts = {label: _count_events_by_label(events, label)
+                    for label in mentioned_labels}
+
+    present_in_window = [label for label, count in label_counts.items() if count > 0]
+    absent_in_window  = [label for label, count in label_counts.items() if count == 0]
+    ...
+    counts = ", ".join(
+        f"{_display_label(label)}: {label_counts[label]}"
+        for label in mentioned_labels
+    )
+
+Agora a lista de eventos é percorrida apenas uma vez por label, e o valor é
+consultado direto no dicionário nas demais vezes.
+
+
+TRECHO 3 — Bloco de código duplicado em ask_ollama e stream_ollama
+------------------------------------------------------------------
+
+COMO ESTAVA:
+No arquivo services/ollama_client.py, as funções ask_ollama e stream_ollama tinham
+um bloco de três linhas idêntico no início de cada uma:
+
+    events = list_events(limit=settings.agent_event_limit)
+    direct_answer = try_answer_fact_question(message, events)
+    messages = build_agent_messages(message, [...], events)
+
+O arquivo ainda tinha uma função chamada build_chat_messages que fazia parte desse
+trabalho, mas não era usada por nenhuma das duas funções principais.
+
+POR QUE ESTAVA INCORRETO:
+Código duplicado é um problema clássico em programação, conhecido pelo princípio
+DRY: Don't Repeat Yourself (Não se Repita). Quando a mesma lógica existe em dois
+lugares, qualquer mudança precisa ser feita nos dois lugares ao mesmo tempo. Se
+um for atualizado e o outro não, o sistema passa a se comportar de forma diferente
+dependendo de qual caminho foi chamado, gerando bugs difíceis de rastrear.
+
+COMO IMPLEMENTAMOS:
+Criamos uma função interna chamada _resolve_chat que encapsula as três linhas
+repetidas e retorna os dois valores que ambas as funções precisavam:
+
+    def _resolve_chat(message, history):
+        events = list_events(limit=settings.agent_event_limit)
+        direct_answer = try_answer_fact_question(message, events)
+        messages = build_agent_messages(message, [...], events)
+        return direct_answer, messages
+
+As funções ask_ollama e stream_ollama passaram a chamar apenas:
+
+    direct_answer, messages = _resolve_chat(message, history)
+
+A função build_chat_messages, que existia sem ser usada, foi substituída por essa
+nova função interna. O código ficou mais enxuto e qualquer mudança na lógica de
+preparação do chat precisa ser feita em um único lugar.

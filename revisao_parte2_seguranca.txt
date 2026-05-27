@@ -1,0 +1,103 @@
+REVISAO PARTE 2 — SEGURANÇA DO PROJETO
+=======================================
+
+
+PROBLEMA 1 — Rotas da API sem autenticação
+-------------------------------------------
+
+COMO ESTAVA:
+Todos os endpoints da aplicação (como /events, /chat, /video_feed, /frame) estavam
+completamente abertos. Qualquer pessoa com acesso à rede podia consultar eventos,
+enviar mensagens ao agente de IA ou ver o feed da câmera, sem precisar se identificar
+de nenhuma forma.
+
+POR QUE ESTÁ ASSIM NO PROJETO ATUAL:
+O AgroVision é um projeto acadêmico que roda localmente na máquina do desenvolvedor.
+Nesse contexto, a ausência de autenticação é aceitável porque a aplicação não está
+exposta na internet e não lida com dados sensíveis de usuários reais.
+
+COMO DEVE SER EM PRODUÇÃO:
+Em um sistema real que fosse disponibilizado na internet ou para múltiplos usuários,
+seria obrigatório proteger as rotas. A abordagem mais comum hoje é usar tokens JWT
+(JSON Web Token). O fluxo funciona assim: o usuário faz login com e-mail e senha,
+o servidor gera um token assinado e devolve para o cliente, e a partir daí o cliente
+envia esse token em cada requisição no cabeçalho HTTP (Authorization: Bearer token).
+O servidor valida o token antes de processar qualquer pedido. No FastAPI, isso é feito
+com a biblioteca python-jose e o esquema OAuth2PasswordBearer, que já são amplamente
+documentados e suportados pelo framework.
+
+DECISÃO NO PROJETO:
+Por se tratar de um projeto local e acadêmico, mantivemos as rotas abertas e
+documentamos que, em produção, autenticação via JWT seria o requisito mínimo.
+
+
+PROBLEMA 2 — Parâmetro limit sem valor máximo na rota /events
+--------------------------------------------------------------
+
+COMO ESTAVA:
+A rota GET /events aceitava um parâmetro chamado limit para definir quantos eventos
+retornar. Esse parâmetro era do tipo inteiro mas não tinha nenhuma restrição de valor
+máximo. Uma requisição com ?limit=9999999 faria o servidor tentar buscar e carregar
+milhões de registros de uma vez.
+
+POR QUE ESTAVA INCORRETO:
+Sem um limite máximo, um usuário mal-intencionado ou um erro de código poderia causar
+uma sobrecarga no servidor, tornando a aplicação lenta ou derrubando ela completamente.
+Isso é chamado de ataque de negação de serviço (DoS) involuntário ou proposital.
+
+COMO IMPLEMENTAMOS:
+Substituímos o parâmetro simples (limit: int = 50) pelo objeto Query do FastAPI, que
+permite definir valor padrão, valor mínimo e valor máximo diretamente na assinatura
+da função:
+
+    def get_events(limit: int = Query(default=50, ge=1, le=200)):
+
+O FastAPI passa a rejeitar automaticamente qualquer requisição com valor fora do
+intervalo 1 a 200, retornando um erro HTTP 422 antes mesmo de chegar ao banco.
+
+
+PROBLEMA 3 — Mensagens de erro expondo configurações internas
+-------------------------------------------------------------
+
+COMO ESTAVA:
+Quando o Ollama falhava ou demorava para responder, o sistema enviava mensagens de
+erro diretamente para o usuário que incluíam a URL interna do serviço e o nome do
+modelo configurado. Por exemplo: "Falha ao consultar o Ollama em http://127.0.0.1:11434".
+
+POR QUE ESTAVA INCORRETO:
+Expor detalhes da infraestrutura interna em mensagens de erro é um risco de segurança.
+Um atacante que vê essa informação sabe qual serviço está rodando, em qual porta e
+qual modelo está sendo usado. Isso facilita ataques direcionados. Boas práticas de
+segurança indicam que mensagens de erro para o usuário devem ser genéricas, enquanto
+os detalhes técnicos ficam apenas nos logs internos do servidor.
+
+COMO IMPLEMENTAMOS:
+Substituímos as mensagens técnicas por mensagens genéricas e amigáveis:
+
+    Antes: "Falha ao consultar o Ollama em http://127.0.0.1:11434. Verifique se..."
+    Depois: "Nao foi possivel conectar ao agente de IA. Verifique se o servico esta ativo."
+
+Os detalhes técnicos do erro continuam disponíveis nos logs do servidor através do
+mecanismo "raise ... from exc", que preserva o traceback completo internamente sem
+expô-lo ao usuário final.
+
+
+PROBLEMA 4 — Campo de mensagem do chat sem limite de tamanho
+------------------------------------------------------------
+
+COMO ESTAVA:
+O campo message do endpoint /chat aceitava textos de qualquer tamanho. A única
+validação era que o campo não podia ser vazio (min_length=1).
+
+POR QUE ESTAVA INCORRETO:
+Sem um limite de tamanho, um usuário poderia enviar uma mensagem com megabytes de
+texto, o que sobrecarregaria o servidor ao processar e enviaria um volume enorme de
+dados para o modelo de IA, aumentando o tempo de resposta e o consumo de memória.
+
+COMO IMPLEMENTAMOS:
+Adicionamos max_length=2000 ao campo message no schema Pydantic:
+
+    message: str = Field(..., min_length=1, max_length=2000)
+
+O Pydantic rejeita automaticamente qualquer mensagem acima de 2000 caracteres com
+um erro HTTP 422, antes mesmo de o dado chegar à lógica da aplicação.

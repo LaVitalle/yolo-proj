@@ -1,6 +1,6 @@
 import threading
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -16,6 +16,7 @@ from services.ollama_client import (
     warmup_ollama,
 )
 from services.schemas import ChatRequest, ChatResponse
+from services.scraping_service import get_weather_alert
 from services.video_monitor import video_monitor
 
 
@@ -40,6 +41,8 @@ def dashboard(request: Request):
     total = count_events()
     latest_event = events[0] if events else None
 
+    weather = get_weather_alert()
+
     context = {
         "request": request,
         "events": events,
@@ -50,6 +53,7 @@ def dashboard(request: Request):
         "total_events": total,
         "latest_event": latest_event,
         "agent_profile": AGENT_PROFILE,
+        "weather": weather.to_dict() if weather else None,
     }
     return templates.TemplateResponse("index.html", context)
 
@@ -60,7 +64,7 @@ def health():
 
 
 @app.get("/events")
-def get_events(limit: int = 50):
+def get_events(limit: int = Query(default=50, ge=1, le=200)):
     return JSONResponse(content=list_events(limit))
 
 
@@ -106,6 +110,17 @@ def agent_status():
 @app.get("/ollama/status")
 def ollama_status():
     return JSONResponse(content=get_ollama_status())
+
+
+@app.get("/weather/alerts")
+def weather_alerts():
+    alert = get_weather_alert()
+    if alert is None:
+        return JSONResponse(
+            content={"error": "Nao foi possivel obter dados climaticos no momento."},
+            status_code=503,
+        )
+    return JSONResponse(content=alert.to_dict())
 
 
 @app.post("/chat", response_model=ChatResponse)

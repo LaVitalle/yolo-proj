@@ -70,6 +70,9 @@ class Settings:
         default_factory=lambda: frozenset({"person", "car", "motorcycle", "truck", "bus"})
     )
 
+    weather_latitude: float = field(default_factory=lambda: _get_float("WEATHER_LATITUDE", 32.5533))
+    weather_longitude: float = field(default_factory=lambda: _get_float("WEATHER_LONGITUDE", -117.0539))
+
     project_root: Path = field(default_factory=lambda: Path(__file__).resolve().parent.parent)
     db_path: str = field(default_factory=lambda: str(Path(__file__).resolve().parent.parent / "detections.db"))
     save_dir: str = field(default_factory=lambda: str(Path(__file__).resolve().parent.parent / "static" / "captures"))

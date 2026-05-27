@@ -1,0 +1,70 @@
+REVISAO PARTE 1 — ARQUITETURA DO PROJETO
+==========================================
+
+
+PROBLEMA 1 — A classe VideoMonitor fazia coisas demais
+-------------------------------------------------------
+
+COMO ESTAVA:
+O arquivo video_monitor.py continha uma única classe que fazia tudo ao mesmo tempo:
+capturava o vídeo da câmera, rodava o modelo YOLO para detectar objetos, desenhava
+as caixas na imagem, decidia quando gerar um alerta, salvava a imagem em disco e
+gravava o evento no banco de dados.
+
+POR QUE ESTAVA INCORRETO:
+Na programação, cada parte do código deve ter uma responsabilidade clara. Quando
+uma classe faz muitas coisas ao mesmo tempo, fica difícil de entender, de testar
+e de modificar. Se precisarmos trocar o modelo YOLO por outro no futuro, temos que
+mexer no mesmo arquivo que cuida da câmera. Isso aumenta o risco de introduzir
+novos erros.
+
+COMO IMPLEMENTAMOS:
+Criamos um novo arquivo chamado services/detection_service.py, responsável apenas
+por carregar o modelo YOLO e executar a detecção em um frame. Ele recebe uma imagem
+e retorna uma lista de objetos encontrados (label, confiança e coordenadas da caixa).
+O video_monitor.py passou a chamar esse serviço ao invés de usar o modelo diretamente.
+Assim cada arquivo tem uma função clara: um captura o vídeo, o outro faz a detecção.
+
+
+PROBLEMA 2 — O video_monitor acessava o banco de dados diretamente
+-------------------------------------------------------------------
+
+COMO ESTAVA:
+Dentro do video_monitor.py havia uma importação direta da função save_event do
+arquivo event_repository.py. Ou seja, o serviço de vídeo conhecia e dependia
+diretamente da camada de banco de dados.
+
+POR QUE ESTAVA INCORRETO:
+A camada de vídeo não deveria saber como os dados são salvos no banco. Esse tipo
+de acoplamento direto faz com que, se o banco mudar (por exemplo, trocar SQLite
+por PostgreSQL), seja necessário alterar o video_monitor.py também, mesmo que a
+lógica de vídeo não tenha mudado nada.
+
+COMO IMPLEMENTAMOS:
+Criamos o arquivo services/alert_service.py com uma função chamada register_alert.
+Essa função é a responsável por receber os dados do alerta e chamar o repositório
+do banco. O video_monitor.py agora chama apenas o alert_service, sem precisar
+saber nada sobre o banco de dados. A cadeia ficou assim:
+video_monitor -> alert_service -> event_repository -> banco de dados.
+
+
+PROBLEMA 3 — Regra de negócio duplicada entre frontend e backend
+-----------------------------------------------------------------
+
+COMO ESTAVA:
+No arquivo static/dashboard.js havia um trecho de código que limitava o histórico
+de conversa do chat a 16 mensagens. Porém, no backend, o arquivo
+services/monitoring_agent.py já tinha uma constante chamada MAX_HISTORY_MESSAGES
+com valor 8, que fazia o mesmo corte no servidor.
+
+POR QUE ESTAVA INCORRETO:
+A mesma regra estava definida em dois lugares diferentes com valores diferentes
+(16 no frontend e 8 no backend). Isso é problemático por dois motivos: primeiro,
+gera inconsistência — o usuário acha que o histórico tem 16 mensagens, mas o
+agente só usa as últimas 8. Segundo, regras de negócio devem ficar no backend,
+não no frontend, porque o frontend pode ser contornado facilmente pelo usuário.
+
+COMO IMPLEMENTAMOS:
+Removemos o trecho de código do dashboard.js que fazia o corte manual. O backend
+já controla o tamanho do histórico através da função normalize_history, que usa
+a constante MAX_HISTORY_MESSAGES. Assim a regra existe em um único lugar.

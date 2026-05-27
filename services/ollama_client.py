@@ -41,10 +41,11 @@ def _message_to_dict(message: Message) -> dict:
     return message.dict()
 
 
-def build_chat_messages(message: str, history: list[Message]) -> list[dict[str, str]]:
+def _resolve_chat(message: str, history: list[Message]) -> tuple[str | None, list[dict[str, str]]]:
     events = list_events(limit=settings.agent_event_limit)
-    history_items = [_message_to_dict(item) for item in history]
-    return build_agent_messages(message, history_items, events)
+    direct_answer = try_answer_fact_question(message, events)
+    messages = build_agent_messages(message, [_message_to_dict(item) for item in history], events)
+    return direct_answer, messages
 
 
 def _build_payload(messages: list[dict[str, str]], stream: bool) -> dict:
@@ -85,9 +86,7 @@ def get_ollama_status() -> dict:
 
 
 def ask_ollama(message: str, history: list[Message]) -> tuple[str, list[dict[str, str]]]:
-    events = list_events(limit=settings.agent_event_limit)
-    direct_answer = try_answer_fact_question(message, events)
-    messages = build_agent_messages(message, [_message_to_dict(item) for item in history], events)
+    direct_answer, messages = _resolve_chat(message, history)
 
     if direct_answer:
         return direct_answer, messages
@@ -106,21 +105,16 @@ def ask_ollama(message: str, history: list[Message]) -> tuple[str, list[dict[str
             return data.get("message", {}).get("content", ""), messages
     except requests.Timeout as exc:
         raise RuntimeError(
-            f"O Ollama demorou mais que {settings.ollama_timeout}s para responder. "
-            f"Modelo configurado: {settings.ollama_model}. "
-            "Para aula e maquinas mais fracas, prefira `llama3.2:1b`."
+            "O agente de IA demorou demais para responder. Tente novamente em instantes."
         ) from exc
     except requests.RequestException as exc:
         raise RuntimeError(
-            f"Falha ao consultar o Ollama em {settings.ollama_url}. "
-            "Verifique se o servico esta ativo com `ollama serve`."
+            "Nao foi possivel conectar ao agente de IA. Verifique se o servico esta ativo."
         ) from exc
 
 
 def stream_ollama(message: str, history: list[Message]) -> Iterable[str]:
-    events = list_events(limit=settings.agent_event_limit)
-    direct_answer = try_answer_fact_question(message, events)
-    messages = build_agent_messages(message, [_message_to_dict(item) for item in history], events)
+    direct_answer, messages = _resolve_chat(message, history)
 
     if direct_answer:
         yield json.dumps({"type": "token", "content": direct_answer}) + "\n"
@@ -171,12 +165,12 @@ def stream_ollama(message: str, history: list[Message]) -> Iterable[str]:
     except requests.Timeout:
         yield json.dumps({
             "type": "error",
-            "error": f"O Ollama demorou mais que {settings.ollama_timeout}s para responder.",
+            "error": "O agente de IA demorou demais para responder. Tente novamente em instantes.",
         }) + "\n"
-    except requests.RequestException as exc:
+    except requests.RequestException:
         yield json.dumps({
             "type": "error",
-            "error": f"Falha ao consultar o Ollama: {exc}",
+            "error": "Nao foi possivel conectar ao agente de IA. Verifique se o servico esta ativo.",
         }) + "\n"
 
 

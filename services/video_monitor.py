@@ -6,17 +6,16 @@ from datetime import datetime
 from typing import Iterator
 
 import cv2
-from ultralytics import YOLO
 
+from services.alert_service import register_alert
 from services.config import settings
-from services.event_repository import save_event
+from services.detection_service import Detection, detection_service
 
 
 class VideoMonitor:
     def __init__(self) -> None:
         os.makedirs(settings.save_dir, exist_ok=True)
 
-        self._model = YOLO(settings.model_path)
         self._frame_lock = threading.Lock()
         self._last_frame = None
         self._last_frame_time: float = 0.0
@@ -133,8 +132,8 @@ class VideoMonitor:
                 continue
 
             consecutive_failures = 0
-            results = self._model(frame, conf=settings.confidence_threshold, verbose=False)
-            self._process_results(frame, results)
+            detections = detection_service.detect(frame)
+            self._process_results(frame, detections)
 
             with self._frame_lock:
                 self._last_frame = frame
@@ -142,29 +141,15 @@ class VideoMonitor:
 
             time.sleep(0.05)
 
-    def _process_results(self, frame, results) -> None:
+    def _process_results(self, frame, detections: list[Detection]) -> None:
         found_labels: set[str] = set()
         best_conf: dict[str, float] = {}
 
-        for result in results:
-            boxes = result.boxes
-            if boxes is None:
-                continue
-
-            for box in boxes:
-                cls_id = int(box.cls[0].item())
-                conf = float(box.conf[0].item())
-                label = self._model.names[cls_id]
-
-                if label not in settings.target_classes:
-                    continue
-
-                found_labels.add(label)
-                if label not in best_conf or conf > best_conf[label]:
-                    best_conf[label] = conf
-
-                x1, y1, x2, y2 = map(int, box.xyxy[0].tolist())
-                self._draw_box(frame, x1, y1, x2, y2, label, conf)
+        for det in detections:
+            found_labels.add(det.label)
+            if det.label not in best_conf or det.confidence > best_conf[det.label]:
+                best_conf[det.label] = det.confidence
+            self._draw_box(frame, det.x1, det.y1, det.x2, det.y2, det.label, det.confidence)
 
         for label in settings.target_classes:
             if label in found_labels:
@@ -204,7 +189,7 @@ class VideoMonitor:
         cv2.imwrite(filepath, frame)
         image_path = f"/static/captures/{filename}"
 
-        event_id = save_event(label, confidence, image_path)
+        event_id = register_alert(label, confidence, image_path)
         self._last_alert_time[label] = time.time()
         print(f"[video_monitor] Alerta #{event_id}: {label} ({confidence:.2f}) -> {filepath}")
 

@@ -79,6 +79,33 @@
 
                 <article class="panel section">
                     <div class="section-head">
+                        <div><p class="section-kicker">Clima</p><h2>Alerta Climatico</h2></div>
+                        {% if weather %}
+                        <span class="live-chip {{ 'offline' if weather.alert_level == 'alerta' else ('neutral' if weather.alert_level == 'atencao' else 'online') }}" id="weather-level-chip">{{ weather.alert_level | upper }}</span>
+                        {% else %}
+                        <span class="live-chip offline" id="weather-level-chip">INDISPONIVEL</span>
+                        {% endif %}
+                    </div>
+                    <div id="weather-container">
+                    {% if weather %}
+                        <div class="summary-card">
+                            <span class="summary-label">Condicao</span>
+                            <strong class="summary-value">{{ weather.description }}</strong>
+                            <span class="summary-note">{{ weather.location }} &bull; {{ weather.fetched_at }}</span>
+                        </div>
+                        <div class="mini-grid">
+                            <div class="mini-card"><span class="mini-label">Temp</span><strong class="mini-value">{{ weather.temperature_c }}°C</strong></div>
+                            <div class="mini-card"><span class="mini-label">Umidade</span><strong class="mini-value">{{ weather.humidity }}</strong></div>
+                            <div class="mini-card"><span class="mini-label">Vento</span><strong class="mini-value">{{ weather.wind }}</strong></div>
+                        </div>
+                    {% else %}
+                        <div class="empty-state">Dados climaticos indisponiveis no momento.</div>
+                    {% endif %}
+                    </div>
+                </article>
+
+                <article class="panel section">
+                    <div class="section-head">
                         <div><p class="section-kicker">Signal</p><h2>Ultimo evento</h2></div>
                     </div>
                     <div id="latest-event-container">
